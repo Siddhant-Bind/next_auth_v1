@@ -9,12 +9,16 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@t3-oss/env-nextjs": "^0.13.11",
+    "@upstash/ratelimit": "^2.0.8",
     "argon2": "^0.44.0",
     "crypto": "^1.0.1",
+    "ioredis": "^5.11.1",
     "mongoose": "^9.6.3",
     "next": "16.2.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "resend": "^6.14.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

@@ -1,43 +1,77 @@
-import {connect} from "@/lib/db/dbConfig";
-import User from  "@/lib/db/models/userModel";
+import { connect } from "@/lib/db/dbConfig";
+import { User } from "@/lib/db/models/userModel";
 import { NextRequest, NextResponse } from "next/server";
+import { validateOrigin } from "@/lib/auth/csrf";
+import { registerRateLimit } from "@/lib/utils/rateLimit";
 import { signupSchema } from "@/lib/validations/auth";
-import argon2 from "argon2";
+import { hashPassword } from "@/lib/auth/password";
+import { generateExpiringToken } from "@/lib/auth/token";
+import { EmailVerificationToken } from "@/lib/db/models/EmailVerificationToken";
+import { sendVerificationEmail } from "@/lib/utils/mailer";
+import mongoose from "mongoose";
 
-connect();
+export async function POST(req: NextRequest) {
+  if (!validateOrigin(req)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
-export async function POST (request: NextRequest) {
-    try{
+  const ip = req.headers.get("x-forwarded-for") ?? "unknown";
+  const { success } = await registerRateLimit.limit(ip);
+  if (!success) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
 
-        const reqBody=  await request.json();
-        const result= signupSchema.safeParse(reqBody);          //Zod Validation
+  const body = await req.json().catch(() => null);
+  const parsed = signupSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.flatten().fieldErrors },
+      { status: 400 }
+    );
+  }
 
-        if(!result.success){
-            return NextResponse.json({error:result.error.flatten().fieldErrors}, {status:400})
-        }
+  const { username, email, password } = parsed.data;
 
-        const { username, email , password}= result.data ;
+  await connect();
 
-        const user= await User.findOne({email});
-        if(user){
-            return NextResponse.json({error:"User already exists"},{status:409})     // Enumeration Prevention ? ( do we need here & if yes How?)
-        }
+  const existing = await User.findOne({ email });
+  if (existing) {
+    return NextResponse.json(
+      { message: "If that email is not registered, a verification link has been sent." },
+      { status: 200 }   // ← 200 not 409, 409 leaks that the email exists
+    );
+  }
 
-        const hashedPassword= await argon2.hash(password, {                   //Hashed Password 
-            type: argon2.argon2id,
-            memoryCost: 19456,
-            timeCost: 2 
-        });
+  const passwordHash                       = await hashPassword(password);
+  const { rawToken, tokenHash, expiresAt } = generateExpiringToken(60 * 24);
 
-        
+  const dbSession = await mongoose.startSession();
+  try {
+    await dbSession.withTransaction(async () => {
+      // ✅ Use index [0] instead of destructuring — fixes the never type error
+      const users = await User.create(
+        [{ username, email, passwordHash }],
+        { session: dbSession }
+      );
+      const user = users[0];
 
+      await EmailVerificationToken.create(
+        [{ tokenHash, userId: user._id, email, expiresAt }],
+        { session: dbSession }
+      );
+    });
+  } finally {
+    await dbSession.endSession();
+  }
 
+  try {
+    await sendVerificationEmail({ to: email, name: username, token: rawToken });
+  } catch (error) {
+    console.error("Error sending verification email:", error);
+  }
 
-
-    }
-    catch(error){
-      return NextResponse.json({error:"An error occurred while signing up "},
-        {status:500} )
-    }
-
+  return NextResponse.json(
+    { message: "If that email is not registered, a verification link has been sent." },
+    { status: 201 }
+  );
 }

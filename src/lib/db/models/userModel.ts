@@ -1,42 +1,37 @@
-import mongoose from "mongoose";
+// lib/db/models/User.ts
+import mongoose, { Schema, Document, Model } from "mongoose";
 
+export type UserRole = "USER" | "MODERATOR" | "ADMIN" | "SUPER_ADMIN";
 
-const userSchema= new mongoose.Schema({
-    username:{
-        type: String,
-        required:[true,"Please Provide a Username"],
-        unique:[true, "Username already exists"]
-    },
+export interface IUser extends Document {
+  _id:           mongoose.Types.ObjectId;
+  username:      string;
+  email:         string;         // unique, normalized to lowercase
+  emailVerified: boolean;
+  passwordHash:  string | null;  // null for OAuth-only users
+  role:          UserRole;
+  createdAt:     Date;
+  updatedAt:     Date;
+}
 
-     email:{
-        type: String,
-        required:[true,"Please Provide an Email"],
-        unique:[true, "Email already exists"]
-    },
+const UserSchema = new Schema<IUser>(
+  {
+    username:          { type: String,  required: true,  trim: true },
+    email:         { type: String,  required: true,  unique: true, lowercase: true, trim: true },
+    emailVerified: { type: Boolean, default: false },
+    passwordHash:  { type: String,  default: null },
+    role:          { type: String,  enum: ["USER","MODERATOR","ADMIN","SUPER_ADMIN"], default: "USER" },
+  },
+  {
+    timestamps: true,  // adds createdAt + updatedAt automatically
+  }
+);
 
-     hashed_password:{
-        type: String,
-        required:[true,"Please Provide a Password"]
-    },
+// Compound index for faster email lookups
+UserSchema.index({ email: 1 }, { unique: true });
 
-    isVerified:{
-        type: Boolean,
-        default: false
-    },
-
-    isAdmin:{
-        type: Boolean,
-        default: false
-    },
-
-    forgetPasswordToken: String,
-    forgetPasswordTokenExpiry: Date,
-    VerifyToken: String,
-    VerifyTokenExpiry:Date
-})
-
-const User= mongoose.models.users || mongoose.model("users", userSchema)
-export default  User;
+export const User: Model<IUser> =
+  mongoose.models.User ?? mongoose.model<IUser>("User", UserSchema);
 
 
 

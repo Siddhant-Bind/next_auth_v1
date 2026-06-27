@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 
 export async function connect(){
         try{
-        mongoose.connect(process.env.MONGO_URI!)   
+        mongoose.connect(process.env.MONGODB_URI!)   
         /*Here , mongoose works only with Stirng argument but in MONGO_URI  it can be undefined or String So, ! is used to give guarantee that it will be a string */      
         const connection= mongoose.connection
         
