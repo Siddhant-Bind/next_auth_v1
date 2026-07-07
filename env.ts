@@ -1,4 +1,3 @@
-// env.ts  (root — crashes at boot if any var is missing or wrong shape)
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 
 export function validateOrigin(req: NextRequest): boolean {
+  
   if (req.method === "GET") return true;
   
   const origin      = req.headers.get("origin");
